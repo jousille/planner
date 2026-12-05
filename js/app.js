@@ -14,7 +14,7 @@ const App = (() => {
     for(const type of ['click','keydown','beforeinput','input','change','blur']) document.addEventListener(type,e=>{
       if(!started||LicenseSession.canWrite())return;
       const target=e.target;
-      if(target instanceof Element && (target.closest(editSelector)||target.closest('.modal-bg.open'))){
+      if(target instanceof Element && (target.closest(editSelector)||target.closest('.modal-bg.open .modal-btn,.modal-bg.open .library-list button'))){
         if(type==='keydown' && ['Tab','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
         if(type==='keydown' && (e.ctrlKey||e.metaKey) && ['a','c'].includes(e.key.toLowerCase()))return;
         e.preventDefault();e.stopImmediatePropagation();
@@ -33,7 +33,7 @@ const App = (() => {
     window.addEventListener('online',check);
     setInterval(check,60000);
   }
-  const editSelector = '#add-task-btn,#task-library,.task-delete-btn,.task-sphere-select,.picker-opt,.task-name,.hab-check,.dot,.add-habit-btn,.habit-del-btn,.ref-input,[data-setting],#settings-start,#start-new-month-btn,#import-btn,#import-file,.ac-delete';
+  const editSelector = '#add-task-btn,#task-library,.task-delete-btn,.task-sphere-select,.picker-opt,.task-name,.score-chip,.hab-check,[onclick*="HabitsScreen.toggleDot"],.dot,.add-habit-btn,.habit-del-btn,.ref-input,[data-setting],#settings-start,#start-new-month-btn,#import-btn,#import-file,.ac-delete';
   function syncEditControls() {
     const readOnly=!LicenseSession.canWrite();
     document.querySelectorAll('#app '+editSelector.split(',').join(',#app ')).forEach(el=>{
@@ -44,13 +44,13 @@ const App = (() => {
           if (!el.disabled) {el.disabled=true;el.dataset.licenseDisabled='1';}
         } else {
           if(el.isContentEditable){el.contentEditable='false';el.dataset.licenseEditable='1';}
-          el.setAttribute('aria-disabled','true');el.dataset.licenseBlocked='1';
+          el.setAttribute('aria-disabled','true');el.dataset.licenseBlocked='1';el.style.cursor='default';
         }
       } else {
         if(el.dataset.licenseReadonly){el.readOnly=false;delete el.dataset.licenseReadonly;}
         if(el.dataset.licenseDisabled){el.disabled=false;delete el.dataset.licenseDisabled;}
         if(el.dataset.licenseEditable){el.contentEditable='true';delete el.dataset.licenseEditable;}
-        if(el.dataset.licenseBlocked){el.removeAttribute('aria-disabled');delete el.dataset.licenseBlocked;}
+        if(el.dataset.licenseBlocked){el.removeAttribute('aria-disabled');delete el.dataset.licenseBlocked;el.style.removeProperty('cursor');}
       }
     });
   }
@@ -184,6 +184,7 @@ const App = (() => {
       case 'profile': ProfileScreen.render(); break;
     }
 
+    syncEditControls();
     // Скролл наверх
     document.getElementById(`screen-${screen}`).scrollTop = 0;
   }
