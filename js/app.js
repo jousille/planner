@@ -6,27 +6,39 @@ const App = (() => {
 
   let currentScreen = 'day';
 
+  let started=false;
   async function init() {
-    if (Auth.isLoggedIn()) {
-      // Еженедельная фоновая проверка токена в Supabase
-      const verifyResult = await Auth.verify();
-
-      if (verifyResult === 'expired') {
-        showAuth('Срок действия токена истёк. Получи новый токен в боте.');
-        return;
-      }
-      if (verifyResult === 'revoked') {
-        showAuth('Доступ отозван. Обратись к администратору.');
-        return;
-      }
-
-      startApp(Auth.currentToken());
-    } else {
-      showAuth();
+    DB.setWritePolicy(()=>LicenseSession.canWrite());
+    await Auth.verify();
+    if (Auth.isLoggedIn()) startApp(Auth.currentToken());
+    else showAuth();
+    async function check() {
+      if (!started || document.hidden) return;
+      await Auth.verify();
+      if (!Auth.isLoggedIn()) { showAuth(); return; }
+      updateAccess();
     }
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('online',check);
+    setInterval(check,60000);
+  }
+  function updateAccess() {
+    const readOnly=!LicenseSession.canWrite();
+    document.getElementById('app').dataset.readOnly=String(readOnly);
+    let banner=document.getElementById('license-status-banner');
+    if (!banner) {
+      banner=document.createElement('div');
+      banner.id='license-status-banner';
+      banner.setAttribute('role','status');
+      banner.style.cssText='padding:8px;text-align:center;background:#EDD8D8;color:#3D2E2E;font-size:12px';
+      document.getElementById('app').prepend(banner);
+    }
+    banner.hidden=!readOnly;
+    banner.textContent='Режим чтения. Записи доступны для просмотра и экспорта.';
   }
 
   function showAuth(errorMsg) {
+    started=false;
     document.getElementById('screen-auth').classList.add('active');
     document.getElementById('app').classList.remove('active');
     bindAuthEvents();
@@ -42,7 +54,7 @@ const App = (() => {
 
     // Если дата начала не задана — ставим сегодня
     const meta = DB.getMeta();
-    if (!meta.startDate) {
+    if (!meta.startDate && LicenseSession.canWrite()) {
       const today = DB.localDate();
       DB.setMeta({ startDate: today });
     }
@@ -50,6 +62,8 @@ const App = (() => {
     document.getElementById('screen-auth').classList.remove('active');
     document.getElementById('app').classList.add('active');
 
+    started=true;
+    updateAccess();
     bindNavEvents();
     DayScreen.initToday();
     HabitsScreen.init();
@@ -68,16 +82,21 @@ const App = (() => {
 
     async function tryLogin() {
       const val = input.value.trim();
-      // Testing needs no real access code.
+      if (btn.disabled) return;
+      if (!val) { errEl.textContent='Введите код доступа'; return; }
 
       btn.disabled = true;
       const origText = btn.textContent;
       btn.textContent = 'Проверяем...';
 
-      const result = await Auth.login(val);
+      let result;
+      try { result=await Auth.login(val); } catch { result={ok:false,reason:'network'}; }
 
       if (result.ok) {
         errEl.textContent = '';
+        input.value='';
+        btn.disabled=false;
+        btn.textContent=origText;
         startApp(Auth.currentToken());
       } else {
         let msg = 'Не удалось войти, попробуйте снова';
@@ -94,20 +113,20 @@ const App = (() => {
       }
     }
 
-    btn.addEventListener('click', tryLogin);
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') tryLogin(); });
-    input.addEventListener('input', () => { errEl.textContent = ''; });
+    btn.onclick=tryLogin;
+    input.onkeydown=e=>{if(e.key==='Enter')tryLogin();};
+    input.oninput=()=>{errEl.textContent='';};
   }
 
   function bindNavEvents() {
     document.querySelectorAll('#bottom-nav .nav-item').forEach(btn => {
-      btn.addEventListener('click', () => navigateTo(btn.dataset.screen));
+      btn.onclick=()=>navigateTo(btn.dataset.screen);
     });
   }
 
   function refreshNav(){const s=DB.settings();document.querySelectorAll('#bottom-nav .nav-item').forEach(b=>{b.hidden=(b.dataset.screen==='day'&&!s.tasks)||(b.dataset.screen==='habits'&&!s.habits);});document.getElementById('app').dataset.energy=s.energy?'on':'off';document.getElementById('app').dataset.spheres=s.spheres?'on':'off';}
   function navigateTo(screen) {
-    refreshNav();const s=DB.settings();if(screen==='day'&&!s.tasks||screen==='habits'&&!s.habits)screen=s.tasks?'day':s.habits?'habits':'profile';
+    updateAccess();refreshNav();const s=DB.settings();if(screen==='day'&&!s.tasks||screen==='habits'&&!s.habits)screen=s.tasks?'day':s.habits?'habits':'profile';
     if (!SCREENS.includes(screen)) return;
     currentScreen = screen;
 
@@ -175,7 +194,7 @@ const App = (() => {
     setTimeout(() => { if (banner.parentNode) banner.remove(); }, 15000);
   }
 
-  return { init, showAuth, navigateTo, refreshNav };
+  return { init, showAuth, navigateTo, refreshNav, updateAccess };
 
 })();
 
