@@ -3,7 +3,7 @@
 const DB = (() => {
 
   let _token = null;
-  let _writePolicy = () => true;
+  let _writePolicy = () => false;
   function setWritePolicy(policy) { if (typeof policy !== 'function') throw new TypeError('write_policy'); _writePolicy = policy; }
   function requireWrite() { if (!_writePolicy()) throw new Error('read_only'); }
   const SPHERES = Object.freeze([
