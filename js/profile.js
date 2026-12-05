@@ -110,15 +110,13 @@ const ProfileScreen = (() => {
         <input type="file" id="import-file" accept=".json" style="display:none">
         <div id="import-status" style="font-size:12px;color:var(--mid-dk);text-align:center;min-height:16px;margin-top:4px;"></div>
 
-        <div class="section-label" style="margin-top:20px">Аккаунт</div>
-        <div class="profile-row">
-          <span class="pr-label">Код доступа</span>
-          <span class="pr-value">${token || '−'}</span>
-        </div>
-
-        <button class="unlink-btn" id="unlink-btn">Отвязать это устройство</button>
-        <p class="unlink-hint">Используйте при смене телефона − освободит код для нового устройства</p>
-
+        <div class="section-label" style="margin-top:20px">Лицензия</div>
+        <div class="profile-row"><span class="pr-label">Статус</span><span class="pr-value">${LicenseSession.canWrite()?'Активна':'Режим чтения'}</span></div>
+        <div class="profile-row"><span class="pr-label">Доступ до</span><span class="pr-value">${licenseDate(LicenseSession.current().expiresAt,true)}</span></div>
+        <div class="profile-row"><span class="pr-label">Офлайн-доступ до</span><span class="pr-value">${licenseDate(LicenseSession.current().offlineUntil)}</span></div>
+        <button class="data-btn export" id="license-refresh-btn">Проверить лицензию</button>
+        <p id="license-refresh-status" role="status" class="unlink-hint"></p>
+        <p class="unlink-hint">Ваши записи сохраняются после окончания срока действия лицензии.</p>
         <a href="https://inamora.ru" style="display:block; text-align:center; margin-top:16px; font-size:12px; color:var(--accent); text-decoration:none; opacity:.7;">© Юля Инамора | inamora.ru</a>
 
         <button class="logout-btn" id="logout-btn">Выйти из планера</button>
@@ -173,33 +171,22 @@ const ProfileScreen = (() => {
       e.target.value = '';
     });
 
-    document.getElementById('unlink-btn').addEventListener('click', async () => {
-      if (!confirm('Отвязать это устройство?\n\nКод доступа освободится − сможете использовать его на новом устройстве. Повторная отвязка возможна не раньше чем через 14 дней.')) return;
+    document.getElementById('license-refresh-btn').onclick=async()=>{
+      const btn=document.getElementById('license-refresh-btn');
+      btn.disabled=true;
+      try {
+        await LicenseSession.restore({force:true});
+        App.updateAccess();
+        renderProfile();
+        document.getElementById('license-refresh-status').textContent=LicenseSession.canWrite()?'Доступ разрешён по сохранённой лицензии.':'Полный доступ пока недоступен.';
+      } catch {
+        document.getElementById('license-refresh-status').textContent='Не удалось проверить лицензию.';
+      } finally {btn.disabled=false;}
+    };
 
-      const btn = document.getElementById('unlink-btn');
-      btn.disabled = true;
-      btn.textContent = 'Отвязываем...';
-
-      const result = await Auth.unlinkDevice();
-
-      if (result.ok) {
-        alert('Готово! Устройство отвязано. Теперь можете войти с этим кодом на другом устройстве.');
-        Auth.logout();
-        App.showAuth();
-      } else if (result.reason === 'limit') {
-        alert(`Слишком часто. Повторная отвязка возможна через ${result.daysLeft} дн.`);
-        btn.disabled = false;
-        btn.textContent = 'Отвязать это устройство';
-      } else {
-        alert('Не удалось отвязать устройство − проверьте интернет.');
-        btn.disabled = false;
-        btn.textContent = 'Отвязать это устройство';
-      }
-    });
-
-    document.getElementById('logout-btn').addEventListener('click', () => {
+    document.getElementById('logout-btn').addEventListener('click', async () => {
       if (confirm('Выйти? Все данные сохранятся на этом устройстве.')) {
-        Auth.logout();
+        await Auth.logout();
         App.showAuth();
       }
     });
@@ -465,6 +452,7 @@ const ProfileScreen = (() => {
     DayScreen.initToday();
   }
 
+  function licenseDate(value,perpetual=false) { return Number.isSafeInteger(value)?new Date(value*1000).toLocaleDateString('ru-RU'):perpetual&&value===null?'Бессрочно':'−'; }
   function capitalize(str) { return str ? str.charAt(0).toUpperCase() + str.slice(1) : ''; }
   function escHtml(str) { return (str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
