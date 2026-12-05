@@ -4,6 +4,7 @@ const LicenseSession = (() => {
   const DEVICE = 'planner_test_license_device_v1';
   const CLOCK = 'planner_test_license_clock_v1';
   let queue = Promise.resolve();
+  let lastAttempt=0;
   let state = {mode:'locked'};
   function serial(fn) {
     const next = queue.then(fn,fn);
@@ -74,6 +75,8 @@ const LicenseSession = (() => {
       if (!s?.code || !state.licenseId) return state;
       const clock=now();
       if (!force && !clock.rollback && !s.denied && state.mode==='full' && clock.effective-Number(s.lastCheck||0)<86400) return state;
+      if(!force && Date.now()-lastAttempt<300000) return state;
+      lastAttempt=Date.now();
       const result=await LicenseAPI.refresh(s.code,deviceId());
       if (result.ok) {
         const accepted=await accept(result,s.code,state.licenseId);
@@ -85,5 +88,5 @@ const LicenseSession = (() => {
     });
   }
   function logout() { return serial(async()=>{localStorage.removeItem(KEY);return publish('locked',null,'logout');}); }
-  return Object.freeze({activate,rebind,restore,logout,deviceId,current:()=>state,canWrite:()=>{const t=now();return state.mode==='full'&&!t.rollback&&t.effective<state.offlineUntil&&(state.expiresAt===null||t.effective<state.expiresAt);}});
+  return Object.freeze({activate,rebind,restore,logout,deviceId,current:()=>state,canWrite:()=>{const t=now();return state.mode==='full'&&!load()?.denied&&!t.rollback&&t.effective<state.offlineUntil&&(state.expiresAt===null||t.effective<state.expiresAt);}});
 })();
