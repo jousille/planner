@@ -115,6 +115,7 @@ const ProfileScreen = (() => {
         <div class="profile-row"><span class="pr-label">Доступ до</span><span class="pr-value">${licenseDate(LicenseSession.current().expiresAt,true)}</span></div>
         <div class="profile-row"><span class="pr-label">Офлайн-доступ до</span><span class="pr-value">${licenseDate(LicenseSession.current().offlineUntil)}</span></div>
         <button class="data-btn export" id="license-refresh-btn">Проверить лицензию</button>
+        <details class="review-card"><summary>Перенос на другое устройство</summary><p>Сначала экспортируйте резервную копию. На новом устройстве введите код лицензии и идентификатор этого устройства. Повторный перенос возможен через 14 дней.</p><input id="transfer-device-id" type="text" readonly value="${LicenseSession.deviceId()}" aria-label="Идентификатор устройства"><button class="data-btn export" id="copy-device-id">Копировать идентификатор</button><p id="transfer-status" role="status"></p></details>
         <p id="license-refresh-status" role="status" class="unlink-hint"></p>
         <p class="unlink-hint">Ваши записи сохраняются после окончания срока действия лицензии.</p>
         <a href="https://inamora.ru" style="display:block; text-align:center; margin-top:16px; font-size:12px; color:var(--accent); text-decoration:none; opacity:.7;">© Юля Инамора | inamora.ru</a>
@@ -171,6 +172,7 @@ const ProfileScreen = (() => {
       e.target.value = '';
     });
 
+    document.getElementById('copy-device-id').onclick=async()=>{const field=document.getElementById('transfer-device-id');try{await navigator.clipboard.writeText(field.value);document.getElementById('transfer-status').textContent='Идентификатор скопирован';}catch{field.select();document.getElementById('transfer-status').textContent='Скопируйте выделенный идентификатор вручную';}};
     document.getElementById('license-refresh-btn').onclick=async()=>{
       const btn=document.getElementById('license-refresh-btn');
       btn.disabled=true;
