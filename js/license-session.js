@@ -57,7 +57,19 @@ const LicenseSession = (() => {
     return serial(async()=>{
       code=String(code||'').trim().toUpperCase();
       const result=await LicenseAPI.activate(code,deviceId());
-      return accept(result,code);
+      if(result.ok) return accept(result,code);
+      const saved=load();
+      if(saved?.loggedOut && saved.code===code && saved.receipt){
+        const previous=await inspect(saved);
+        if(previous.licenseId){
+          saved.loggedOut=false;
+          saved.denied=result.reason||'local_read_only';
+          save(saved);
+          await inspect(saved);
+          return {ok:true,state};
+        }
+      }
+      return result;
     });
   }
   function rebind(code,oldId) {
@@ -71,6 +83,7 @@ const LicenseSession = (() => {
   function restore({force=false}={}) {
     return serial(async()=>{
       const s=load();
+      if(s?.loggedOut) return publish('locked',null,'logout');
       await inspect(s);
       if (!s?.code || !state.licenseId) return state;
       const clock=now();
@@ -87,6 +100,6 @@ const LicenseSession = (() => {
       return state;
     });
   }
-  function logout() { return serial(async()=>{localStorage.removeItem(KEY);return publish('locked',null,'logout');}); }
-  return Object.freeze({activate,rebind,restore,logout,deviceId,current:()=>state,canWrite:()=>{const t=now();return state.mode==='full'&&!load()?.denied&&!t.rollback&&t.effective<state.offlineUntil&&(state.expiresAt===null||t.effective<state.expiresAt);}});
+  function logout() { return serial(async()=>{const s=load();if(s?.receipt){s.loggedOut=true;save(s);}return publish('locked',null,'logout');}); }
+  return Object.freeze({activate,rebind,restore,logout,deviceId,current:()=>state,canWrite:()=>{const t=now();return state.mode==='full'&&!load()?.denied&&!load()?.loggedOut&&!t.rollback&&t.effective<state.offlineUntil&&(state.expiresAt===null||t.effective<state.expiresAt);}});
 })();
