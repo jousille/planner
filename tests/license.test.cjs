@@ -1,0 +1,33 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {generateKeyPairSync,sign,createHash,webcrypto}=require('node:crypto');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const source=n=>fs.readFileSync(path.join(__dirname,'../js',n),'utf8');
+const {publicKey,privateKey}=generateKeyPairSync('ed25519');
+const key=publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('base64');
+const device='a'.repeat(64), product='planner-energy', now=1800000000;
+const claims={ver:2,kid:'v1',license_id:1,product,device:createHash('sha256').update(device).digest('hex'),status:'active',issued_at:now,offline_until:now+86400,access_expires_at:now+86400};
+function receipt(p={}){const body=Buffer.from(JSON.stringify({...claims,...p})).toString('base64url');return body+'.'+sign(null,Buffer.from(body),privateKey).toString('base64url');}
+const ctx=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,atob});
+const verifier=vm.runInContext(source('license-receipt.js').replace(/const PUBLIC_KEY = '[^']+';/,"const PUBLIC_KEY = '"+key+"';")+'\nLicenseReceipt',ctx);
+const verify=(r,t=now,d=device,p=product)=>verifier.verify(r,{product:p,deviceId:d,now:t});
+test('signed receipt grants access until exact expiry',async()=>{assert.equal((await verify(receipt())).mode,'full');assert.equal((await verify(receipt(),now+86400)).mode,'read_export');});
+test('offline deadline applies to perpetual license',async()=>{assert.equal((await verify(receipt({access_expires_at:null}),now+86400)).mode,'read_export');});
+test('wrong device and product rejected',async()=>{await assert.rejects(verify(receipt(),now,'b'.repeat(64)));await assert.rejects(verify(receipt(),now,device,'other'));});
+test('tampered payload and invalid signature rejected',async()=>{const r=receipt();await assert.rejects(verify(receipt({license_id:2}).split('.')[0]+'.'+r.split('.')[1]));await assert.rejects(verify(r.split('.')[0]+'.'+Buffer.alloc(64).toString('base64url')));});
+test('invalid claims and time bounds rejected',async()=>{for(const p of [{license_id:0},{status:'revoked'},{ver:1},{issued_at:now+301},{offline_until:now+31*86400,access_expires_at:null},{access_expires_at:now-1}])await assert.rejects(verify(receipt(p)));});
+test('session activation, offline expiry, renewal and denial',async()=>{
+ const store=new Map();let time=now, response;
+ const localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+ store.set('planner_test_license_device_v1',device);
+ const api={activate:async()=>response,refresh:async()=>response,rebind:async()=>response};
+ const c=vm.createContext({localStorage,crypto:webcrypto,Date:{now:()=>time*1000},LicenseReceipt:verifier,LicenseAPI:api});
+ const session=vm.runInContext(source('license-session.js')+'\nLicenseSession',c);
+ const success=async p=>{const r=receipt(p);return {ok:true,receipt:r,...await verify(r,time)};};
+ response=await success({});await session.activate('TEST-CODE-123');assert.equal(session.canWrite(),true);
+ time=now+86400;response={ok:false,kind:'network'};await session.restore({force:true});assert.equal(session.current().mode,'read_export');assert.equal(session.canWrite(),false);
+ response=await success({issued_at:time,offline_until:time+86400,access_expires_at:time+86400});await session.restore({force:true});assert.equal(session.canWrite(),true);
+ response={ok:false,kind:'denied',reason:'license_disabled'};await session.restore({force:true});assert.equal(session.canWrite(),false);assert.equal(session.current().licenseId,1);
+});
