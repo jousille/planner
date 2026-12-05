@@ -31,3 +31,36 @@ test('session activation, offline expiry, renewal and denial',async()=>{
  response=await success({issued_at:time,offline_until:time+86400,access_expires_at:time+86400});await session.restore({force:true});assert.equal(session.canWrite(),true);
  response={ok:false,kind:'denied',reason:'license_disabled'};await session.restore({force:true});assert.equal(session.canWrite(),false);assert.equal(session.current().licenseId,1);
 });
+
+test('logout, wrong code, offline recovery and renewal',async()=>{
+ const store=new Map();let response;
+ const localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+ store.set('planner_test_license_device_v1',device);
+ const api={activate:async()=>response,refresh:async()=>response,rebind:async()=>response};
+ const c=vm.createContext({localStorage,crypto:webcrypto,Date:{now:()=>now*1000},LicenseReceipt:verifier,LicenseAPI:api});
+ const session=vm.runInContext(source('license-session.js')+'\nLicenseSession',c);
+ const r=receipt();const good={ok:true,receipt:r,...await verify(r)};
+ response=good;await session.activate('TEST-CODE-123');assert.equal(session.canWrite(),true);
+ await session.logout();assert.equal(session.canWrite(),false);
+ await session.restore();assert.equal(session.current().mode,'locked');
+ response={ok:false,kind:'denied',reason:'invalid_license'};
+ assert.equal((await session.activate('WRONG-CODE-123')).ok,false);
+ assert.equal(session.current().mode,'locked');
+ response={ok:false,kind:'network'};
+ assert.equal((await session.activate('TEST-CODE-123')).ok,true);
+ assert.equal(session.current().mode,'read_export');assert.equal(session.canWrite(),false);
+ response=good;await session.restore({force:true});assert.equal(session.canWrite(),true);
+});
+test('rebind rejects same device and cooldown, accepts verified new receipt',async()=>{
+ const store=new Map();let response,calls=0;
+ const localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+ store.set('planner_test_license_device_v1',device);
+ const api={rebind:async(code,id,old)=>{calls++;assert.equal(id,device);assert.equal(old,'b'.repeat(64));return response;}};
+ const c=vm.createContext({localStorage,crypto:webcrypto,Date:{now:()=>now*1000},LicenseReceipt:verifier,LicenseAPI:api});
+ const session=vm.runInContext(source('license-session.js')+'\nLicenseSession',c);
+ assert.equal((await session.rebind('TEST-CODE-123',device)).ok,false);assert.equal(calls,0);
+ response={ok:false,kind:'conflict',reason:'rebind_cooldown'};
+ assert.equal((await session.rebind('TEST-CODE-123','b'.repeat(64))).ok,false);assert.equal(session.canWrite(),false);
+ const r=receipt();response={ok:true,receipt:r,...await verify(r)};
+ assert.equal((await session.rebind('TEST-CODE-123','b'.repeat(64))).ok,true);assert.equal(session.canWrite(),true);
+});
