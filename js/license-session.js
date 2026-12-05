@@ -59,6 +59,14 @@ const LicenseSession = (() => {
       return accept(result,code);
     });
   }
+  function rebind(code,oldId) {
+    return serial(async()=>{
+      code=String(code||'').trim().toUpperCase();
+      oldId=String(oldId||'').trim();
+      if(oldId===deviceId()) return {ok:false,kind:'input'};
+      return accept(await LicenseAPI.rebind(code,deviceId(),oldId),code);
+    });
+  }
   function restore({force=false}={}) {
     return serial(async()=>{
       const s=load();
@@ -77,5 +85,5 @@ const LicenseSession = (() => {
     });
   }
   function logout() { return serial(async()=>{localStorage.removeItem(KEY);return publish('locked',null,'logout');}); }
-  return Object.freeze({activate,restore,logout,deviceId,current:()=>state,canWrite:()=>{const t=now();return state.mode==='full'&&!t.rollback&&t.effective<state.offlineUntil&&(state.expiresAt===null||t.effective<state.expiresAt);}});
+  return Object.freeze({activate,rebind,restore,logout,deviceId,current:()=>state,canWrite:()=>{const t=now();return state.mode==='full'&&!t.rollback&&t.effective<state.offlineUntil&&(state.expiresAt===null||t.effective<state.expiresAt);}});
 })();
