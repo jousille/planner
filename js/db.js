@@ -3,6 +3,9 @@
 const DB = (() => {
 
   let _token = null;
+  let _writePolicy = () => true;
+  function setWritePolicy(policy) { if (typeof policy !== 'function') throw new TypeError('write_policy'); _writePolicy = policy; }
+  function requireWrite() { if (!_writePolicy()) throw new Error('read_only'); }
   const SPHERES = Object.freeze([
     {id:'energy',emoji:'🔥',name:'Энергия и тело'},
     {id:'self',emoji:'💛',name:'Я и только я'},
@@ -39,6 +42,7 @@ const DB = (() => {
   }
 
   function saveTasks(week, day, tasks, monthIdx) {
+    requireWrite();
     const mi = monthIdx !== undefined ? monthIdx : getCurrentMonthIndex();
     localStorage.setItem(monthKey(mi, 'tasks', week, day), JSON.stringify(tasks));
   }
@@ -73,6 +77,7 @@ const DB = (() => {
   }
 
   function saveReflection(data, scope, ...parts) {
+    requireWrite();
     const mi = getCurrentMonthIndex();
     localStorage.setItem(monthKey(mi, 'reflection', scope, ...parts), JSON.stringify(data));
   }
@@ -222,12 +227,14 @@ const DB = (() => {
   }
 
   function setMonthMeta(data, monthIdx) {
+    requireWrite();
     const mi = monthIdx !== undefined ? monthIdx : getCurrentMonthIndex();
     const existing = getMonthMeta(mi);
     localStorage.setItem(monthKey(mi, 'monthmeta'), JSON.stringify({ ...existing, ...data }));
   }
 
   function startNewMonth(startDate) {
+    requireWrite();
     const meta = getMeta();
     const currentIdx = meta.currentMonth || 0;
 
@@ -253,6 +260,7 @@ const DB = (() => {
   }
 
   function setMeta(data) {
+    requireWrite();
     const meta = Object.assign(getMeta(), data);
     localStorage.setItem(key('meta'), JSON.stringify(meta));
   }
@@ -262,6 +270,7 @@ const DB = (() => {
 
   // ── Удалить месяц из архива ───────────────────────────────────
   function deleteArchivedMonth(monthIdx) {
+    requireWrite();
     const prefix = monthKey(monthIdx, '');
     const keysToDelete = [];
     for (let i = 0; i < localStorage.length; i++) {
@@ -283,6 +292,7 @@ const DB = (() => {
   }
 
   function saveHabits(habits) {
+    requireWrite();
     localStorage.setItem(key('habits'), JSON.stringify(habits));
   }
 
@@ -332,6 +342,7 @@ const DB = (() => {
     return result;
   }
   function writeToggle(id,dateStr) {
+    requireWrite();
     const mon = monday(dateStr);
     const i = (parseDate(dateStr).getDay()+6)%7;
     const comp = readWeek(dateStr);
@@ -420,6 +431,7 @@ const DB = (() => {
   }
 
   function markExported() {
+    if (!_writePolicy()) return;
     localStorage.setItem(key('last_export'), new Date().toISOString());
   }
 
@@ -433,6 +445,7 @@ const DB = (() => {
   }
 
   function importAllData(jsonStr) {
+    requireWrite();
     const backup = JSON.parse(jsonStr);
     if (!backup || ![1, 3].includes(backup.version) || typeof backup.token !== 'string'
         || !backup.token || !backup.data || typeof backup.data !== 'object'
@@ -463,7 +476,7 @@ const DB = (() => {
   }
 
   return {
-    settings, SPHERES, LIBRARY, normalizeSphere, init, getToken, localDate, parseDate, dateForDay, getDayBreakdown, isHabitEligible, habitProgress,
+    setWritePolicy, settings, SPHERES, LIBRARY, normalizeSphere, init, getToken, localDate, parseDate, dateForDay, getDayBreakdown, isHabitEligible, habitProgress,
     getTasks, saveTasks, addTask, updateTask, deleteTask,
     getHabits, saveHabits, addHabit, deleteHabit, archiveHabit,
     getCompletionsForWeek, toggleCompletion,
