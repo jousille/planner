@@ -9,6 +9,17 @@ const App = (() => {
   let started=false;
   async function init() {
     DB.setWritePolicy(()=>LicenseSession.canWrite());
+    const app=document.getElementById('app');
+    new MutationObserver(()=>{if(started)syncEditControls();}).observe(app,{childList:true,subtree:true});
+    for(const type of ['click','keydown','beforeinput','input','change','blur']) document.addEventListener(type,e=>{
+      if(!started||LicenseSession.canWrite())return;
+      const target=e.target;
+      if(target instanceof Element && (target.closest(editSelector)||target.closest('.modal-bg.open'))){
+        if(type==='keydown' && ['Tab','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+        if(type==='keydown' && (e.ctrlKey||e.metaKey) && ['a','c'].includes(e.key.toLowerCase()))return;
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+    },true);
     await Auth.verify();
     if (Auth.isLoggedIn()) startApp(Auth.currentToken());
     else showAuth();
@@ -22,6 +33,27 @@ const App = (() => {
     window.addEventListener('online',check);
     setInterval(check,60000);
   }
+  const editSelector = '#add-task-btn,#task-library,.task-delete-btn,.task-sphere-select,.picker-opt,.task-name,.hab-check,.dot,.add-habit-btn,.habit-del-btn,.ref-input,[data-setting],#settings-start,#start-new-month-btn,#import-btn,#import-file,.ac-delete';
+  function syncEditControls() {
+    const readOnly=!LicenseSession.canWrite();
+    document.querySelectorAll('#app '+editSelector.split(',').join(',#app ')).forEach(el=>{
+      if (readOnly) {
+        if (el.matches('textarea,input:not([type=checkbox]):not([type=file])')) {
+          if (!el.readOnly) {el.readOnly=true;el.dataset.licenseReadonly='1';}
+        } else if ('disabled' in el) {
+          if (!el.disabled) {el.disabled=true;el.dataset.licenseDisabled='1';}
+        } else {
+          if(el.isContentEditable){el.contentEditable='false';el.dataset.licenseEditable='1';}
+          el.setAttribute('aria-disabled','true');el.dataset.licenseBlocked='1';
+        }
+      } else {
+        if(el.dataset.licenseReadonly){el.readOnly=false;delete el.dataset.licenseReadonly;}
+        if(el.dataset.licenseDisabled){el.disabled=false;delete el.dataset.licenseDisabled;}
+        if(el.dataset.licenseEditable){el.contentEditable='true';delete el.dataset.licenseEditable;}
+        if(el.dataset.licenseBlocked){el.removeAttribute('aria-disabled');delete el.dataset.licenseBlocked;}
+      }
+    });
+  }
   function updateAccess() {
     const readOnly=!LicenseSession.canWrite();
     document.getElementById('app').dataset.readOnly=String(readOnly);
@@ -34,6 +66,8 @@ const App = (() => {
       document.getElementById('app').prepend(banner);
     }
     banner.hidden=!readOnly;
+    if(readOnly) document.querySelectorAll('.modal-bg.open').forEach(el=>el.remove());
+    syncEditControls();
     banner.textContent='Режим чтения. Записи доступны для просмотра и экспорта.';
   }
 
