@@ -147,6 +147,19 @@ const App = (() => {
       }
     }
 
+    const transfer=document.getElementById('rebind-submit');
+    transfer.onclick=async()=>{
+      if(btn.disabled||transfer.disabled)return;
+      const code=input.value.trim(),old=document.getElementById('old-device-id').value.trim(),status=document.getElementById('rebind-status');
+      if(!code||!old){status.textContent='Введите код лицензии и идентификатор прежнего устройства';return;}
+      if(!confirm('Перенести лицензию? Прежнее устройство потеряет полный доступ после проверки. Записи не переносятся автоматически.'))return;
+      transfer.disabled=btn.disabled=true;
+      try{
+        const r=await LicenseSession.rebind(code,old);
+        if(r.ok&&Auth.currentToken()){input.value='';document.getElementById('old-device-id').value='';status.textContent='';startApp(Auth.currentToken());}
+        else status.textContent=r.kind==='conflict'?'Перенос пока недоступен. Повторная перепривязка возможна через 14 дней.':r.kind==='network'?'Нет связи с сервером.':r.kind==='rate_limit'?'Слишком много запросов. Попробуйте позже.':'Не удалось перенести лицензию. Проверьте данные или обратитесь в поддержку.';
+      }catch{status.textContent='Не удалось выполнить перенос.';}finally{transfer.disabled=btn.disabled=false;}
+    };
     btn.onclick=tryLogin;
     input.onkeydown=e=>{if(e.key==='Enter')tryLogin();};
     input.oninput=()=>{errEl.textContent='';};
