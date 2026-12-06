@@ -10,14 +10,22 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="robots" content="noindex,nofollow">
-  <title>ТЕСТ · Дневник энергии и привычек</title>
+  <title>Дневник энергии и привычек</title>
+  <script>
+    // Only the explicit production web origin is commercial; unknown hosts are test.
+    document.documentElement.dataset.environment = location.origin === "https://planner.inamora.ru" ? "production" : "test";
+    if (document.documentElement.dataset.environment === "test") document.title = "ТЕСТ · " + document.title;
+  </script>
+  <style>
+    [data-environment="production"] .test-only, [data-environment="test"] .production-only { display: none !important; }
+  </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div role="status" style="position:fixed;top:0;left:0;right:0;z-index:9999;background:#a33b48;color:white;font:600 12px Arial,sans-serif;letter-spacing:.6px;text-align:center;padding:6px;pointer-events:none">ТЕСТОВАЯ ВЕРСИЯ · ДАННЫЕ ОТДЕЛЬНЫЕ</div>
+  <div class="test-only" role="status" style="position:fixed;top:0;left:0;right:0;z-index:9999;background:#a33b48;color:white;font:600 12px Arial,sans-serif;letter-spacing:.6px;text-align:center;padding:6px;pointer-events:none">ТЕСТОВАЯ ВЕРСИЯ · ДАННЫЕ ОТДЕЛЬНЫЕ</div>
 
   <!-- Экран авторизации по токену -->
   <div id="screen-auth" class="screen active">
@@ -28,7 +36,8 @@
         <span class="logo-sub">дневник энергии и привычек</span>
       </div>
       <h1 class="auth-title">Дневник энергии<br>и привычек</h1>
-      <p class="auth-desc">Введите тестовый код лицензии INAMORA.<br>Рабочие данные не изменяются</p>
+      <p class="auth-desc test-only">Введите тестовый код лицензии INAMORA.<br>Рабочие данные не изменяются</p>
+      <p class="auth-desc production-only">Введите код лицензии INAMORA.</p>
       <div class="token-input-wrap">
         <input type="password" id="token-input" class="token-input" placeholder="Код доступа" autocomplete="off" autocorrect="off" spellcheck="false">
         <button class="token-btn" id="token-submit">Войти</button>
