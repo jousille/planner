@@ -114,7 +114,7 @@ const ProfileScreen = (() => {
         <div class="profile-row"><span class="pr-label">Статус</span><span class="pr-value ${LicenseSession.canWrite()?'license-active':'license-limited'}">${LicenseSession.canWrite()?'Активна':'Режим чтения'}</span></div>
         <div class="profile-row"><span class="pr-label">Срок действия</span><span class="pr-value">${licenseDate(LicenseSession.current().expiresAt,true)}</span></div>
         <div class="profile-row"><span class="pr-label">Доступ без интернета до</span><span class="pr-value">${licenseDate(LicenseSession.current().offlineUntil)}</span></div>
-        <button class="data-btn export" id="license-refresh-btn">Проверить лицензию</button>
+        <button class="license-refresh-link" id="license-refresh-btn">Обновить статус лицензии</button>
         <details class="review-card"><summary>Перенос на другое устройство</summary><p>Сначала экспортируйте резервную копию. На новом устройстве введите код лицензии и идентификатор этого устройства. Повторный перенос возможен через 14 дней.</p><input id="transfer-device-id" type="text" readonly value="${LicenseSession.deviceId()}" aria-label="Идентификатор устройства"><button class="data-btn export" id="copy-device-id">Копировать идентификатор</button><p id="transfer-status" role="status"></p></details>
         <p id="license-refresh-status" role="status" class="license-hint"></p>
         <p class="unlink-hint">Ваши записи сохраняются после окончания срока действия лицензии.</p>
@@ -177,11 +177,15 @@ const ProfileScreen = (() => {
       const btn=document.getElementById('license-refresh-btn');
       btn.disabled=true;
       try {
-        await LicenseSession.restore({force:true});
+        const before=LicenseSession.current().expiresAt;
+        const result=await LicenseSession.restore({force:true,report:true});
         App.updateAccess();
         if (!btn.isConnected || _tab !== 'profile') return;
         renderProfile();
-        document.getElementById('license-refresh-status').textContent=LicenseSession.canWrite()?'Лицензия активна.':'Полный доступ пока недоступен.';
+        const active=LicenseSession.canWrite();
+        const messages={network:'Не удалось подключиться к серверу. Проверьте интернет.',unavailable:'Сервер временно недоступен.',rate_limit:'Слишком много запросов. Попробуйте позже.',denied:'Сервер не подтвердил действие лицензии.',no_session:'Не удалось найти сохранённую лицензию.'};
+        const renewed=before!==null&&(result.state.expiresAt===null||result.state.expiresAt>before);
+        document.getElementById('license-refresh-status').textContent=result.kind==='confirmed'?(active?(renewed?'Лицензия продлена.':'Лицензия активна. Статус обновлён.'):'Полный доступ пока недоступен.'):(messages[result.kind]||'Не удалось подтвердить лицензию.')+(active?' Доступ сохранён по предыдущей проверке.':'');
       } catch {
         const status=document.getElementById('license-refresh-status');
         if(status) status.textContent='Не удалось проверить лицензию.';
