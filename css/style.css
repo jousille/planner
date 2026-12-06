@@ -814,3 +814,6 @@ details.sphere-energy-card[open] summary::after { content:'⌃'; }
 .pr-value.license-limited { color: #A66A60; }
 .license-hint { font-size: 12px; line-height: 1.5; color: var(--mid-dk); margin: 6px 0; }
 .license-hint:empty { display: none; }
+
+.license-refresh-link { display:block; width:fit-content; border:0; background:transparent; color:var(--mid-dk); font:inherit; font-size:13px; text-decoration:underline; text-underline-offset:3px; padding:10px 0; cursor:pointer; }
+.license-refresh-link:disabled { opacity:.5; cursor:default; }
