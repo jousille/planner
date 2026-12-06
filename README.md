@@ -1,16 +1,17 @@
-# Planner TEST
+# INAMORA Planner
 
-Permanent QA staging of the Energy Planner. Origin: jousille/inamora branch fix/planner-habits-energy (2026-11-24).
+Shared product repository for Web/PWA and future Android APK.
 
-**Test site:** https://jousille.github.io/planner-test/ — enable **Settings → Pages → Deploy from a branch → main → / (root)** if not already enabled.
+- `develop`: development and staging.
+- `main`: stable releases.
+- Proposed staging URL: https://jousille.github.io/planner/ (Pages availability depends on repository visibility and plan).
+- Production target: https://planner.inamora.ru/ on Timeweb; deploy only approved releases.
 
 ## Safety
-- No Supabase endpoints, no production login, no device rebinding.
-- Test authentication uses the fixed SANDBOX identity; real codes are not requested.
-- All app data is stored under `planer_test_SANDBOX_*` instead of the production prefix.
-- Import accepts planner backups v1 and v3. It copies only recognized keys into the sandbox.
-- All data remains local to the browser; **never commit real backup JSON to GitHub**.
-- The PWA service worker only controls the `/planner-test/` scope and deletes only its own caches.
-- Contains demonstration habits and task scores on the first visit.
+- License API: https://license.inamora.ru/api/; use dedicated test licenses until environment isolation is implemented.
+- Personal records remain local. Never commit real backups, license codes or secrets.
+- Preserve existing local storage key prefixes for compatibility. Changing the hosting origin requires export/import; verify backups before migration.
+- Service worker scope is relative to the deployed application directory. Cache names are scoped to that directory.
+- Android integration and production migration are pending.
 
-Run automated regression tests with `node --test tests/db.test.cjs`.
+Run regression tests: `node --test tests/*.test.cjs`.
