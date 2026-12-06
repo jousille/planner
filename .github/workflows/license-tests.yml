@@ -1,9 +1,9 @@
 name: Planner and license tests
 on:
   push:
-    branches: ['feat/inamora-license', 'main']
+    branches: ['develop', 'feat/inamora-license', 'main']
   pull_request:
-    branches: ['main']
+    branches: ['main', 'develop']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Check JavaScript syntax
