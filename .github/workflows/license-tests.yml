@@ -1,0 +1,23 @@
+name: Planner and license tests
+on:
+  push:
+    branches: ['develop', 'feat/inamora-license', 'main']
+  pull_request:
+    branches: ['main', 'develop']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: |
+          for file in js/*.js sw.js; do node --check "$file" || exit 1; done
+      - name: Run regression tests
+        run: node --test tests/*.test.cjs

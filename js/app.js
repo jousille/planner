@@ -6,27 +6,73 @@ const App = (() => {
 
   let currentScreen = 'day';
 
+  let started=false;
   async function init() {
-    if (Auth.isLoggedIn()) {
-      // Еженедельная фоновая проверка токена в Supabase
-      const verifyResult = await Auth.verify();
-
-      if (verifyResult === 'expired') {
-        showAuth('Срок действия токена истёк. Получи новый токен в боте.');
-        return;
+    DB.setWritePolicy(()=>LicenseSession.canWrite());
+    const app=document.getElementById('app');
+    new MutationObserver(()=>{if(started)syncEditControls();}).observe(app,{childList:true,subtree:true});
+    for(const type of ['click','keydown','beforeinput','input','change','blur']) document.addEventListener(type,e=>{
+      if(!started||LicenseSession.canWrite())return;
+      const target=e.target;
+      if(target instanceof Element && (target.closest(editSelector)||target.closest('.modal-bg.open .modal-btn,.modal-bg.open .library-list button'))){
+        if(type==='keydown' && ['Tab','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+        if(type==='keydown' && (e.ctrlKey||e.metaKey) && ['a','c'].includes(e.key.toLowerCase()))return;
+        e.preventDefault();e.stopImmediatePropagation();
       }
-      if (verifyResult === 'revoked') {
-        showAuth('Доступ отозван. Обратись к администратору.');
-        return;
-      }
-
-      startApp(Auth.currentToken());
-    } else {
-      showAuth();
+    },true);
+    await Auth.verify();
+    if (Auth.isLoggedIn()) startApp(Auth.currentToken());
+    else showAuth();
+    async function check() {
+      if (!started || document.hidden) return;
+      await Auth.verify();
+      if (!Auth.isLoggedIn()) { showAuth(); return; }
+      updateAccess();
     }
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('online',check);
+    setInterval(check,60000);
+  }
+  const editSelector = '#add-task-btn,#task-library,.task-delete-btn,.task-sphere-select,.picker-opt,.task-name,.score-chip,.hab-check,[onclick*="HabitsScreen.toggleDot"],.dot,.add-habit-btn,.habit-del-btn,.ref-input,[data-setting],#settings-start,#start-new-month-btn,#import-btn,#import-file,.ac-delete';
+  function syncEditControls() {
+    const readOnly=!LicenseSession.canWrite();
+    document.querySelectorAll('#app '+editSelector.split(',').join(',#app ')).forEach(el=>{
+      if (readOnly) {
+        if (el.matches('textarea,input:not([type=checkbox]):not([type=file])')) {
+          if (!el.readOnly) {el.readOnly=true;el.dataset.licenseReadonly='1';}
+        } else if ('disabled' in el) {
+          if (!el.disabled) {el.disabled=true;el.dataset.licenseDisabled='1';}
+        } else {
+          if(el.isContentEditable){el.contentEditable='false';el.dataset.licenseEditable='1';}
+          el.setAttribute('aria-disabled','true');el.dataset.licenseBlocked='1';el.style.cursor='default';
+        }
+      } else {
+        if(el.dataset.licenseReadonly){el.readOnly=false;delete el.dataset.licenseReadonly;}
+        if(el.dataset.licenseDisabled){el.disabled=false;delete el.dataset.licenseDisabled;}
+        if(el.dataset.licenseEditable){el.contentEditable='true';delete el.dataset.licenseEditable;}
+        if(el.dataset.licenseBlocked){el.removeAttribute('aria-disabled');delete el.dataset.licenseBlocked;el.style.removeProperty('cursor');}
+      }
+    });
+  }
+  function updateAccess() {
+    const readOnly=!LicenseSession.canWrite();
+    document.getElementById('app').dataset.readOnly=String(readOnly);
+    let banner=document.getElementById('license-status-banner');
+    if (!banner) {
+      banner=document.createElement('div');
+      banner.id='license-status-banner';
+      banner.setAttribute('role','status');
+      banner.style.cssText='padding:8px;text-align:center;background:#EDD8D8;color:#3D2E2E;font-size:12px';
+      document.getElementById('app').prepend(banner);
+    }
+    banner.hidden=!readOnly;
+    if(readOnly) document.querySelectorAll('.modal-bg.open').forEach(el=>el.remove());
+    syncEditControls();
+    banner.textContent='Режим чтения. Записи доступны для просмотра и экспорта.';
   }
 
   function showAuth(errorMsg) {
+    started=false;
     document.getElementById('screen-auth').classList.add('active');
     document.getElementById('app').classList.remove('active');
     bindAuthEvents();
@@ -42,7 +88,7 @@ const App = (() => {
 
     // Если дата начала не задана — ставим сегодня
     const meta = DB.getMeta();
-    if (!meta.startDate) {
+    if (!meta.startDate && LicenseSession.canWrite()) {
       const today = DB.localDate();
       DB.setMeta({ startDate: today });
     }
@@ -50,6 +96,8 @@ const App = (() => {
     document.getElementById('screen-auth').classList.remove('active');
     document.getElementById('app').classList.add('active');
 
+    started=true;
+    updateAccess();
     bindNavEvents();
     DayScreen.initToday();
     HabitsScreen.init();
@@ -68,16 +116,21 @@ const App = (() => {
 
     async function tryLogin() {
       const val = input.value.trim();
-      // Testing needs no real access code.
+      if (btn.disabled) return;
+      if (!val) { errEl.textContent='Введите код доступа'; return; }
 
       btn.disabled = true;
       const origText = btn.textContent;
       btn.textContent = 'Проверяем...';
 
-      const result = await Auth.login(val);
+      let result;
+      try { result=await Auth.login(val); } catch { result={ok:false,reason:'network'}; }
 
       if (result.ok) {
         errEl.textContent = '';
+        input.value='';
+        btn.disabled=false;
+        btn.textContent=origText;
         startApp(Auth.currentToken());
       } else {
         let msg = 'Не удалось войти, попробуйте снова';
@@ -94,20 +147,33 @@ const App = (() => {
       }
     }
 
-    btn.addEventListener('click', tryLogin);
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') tryLogin(); });
-    input.addEventListener('input', () => { errEl.textContent = ''; });
+    const transfer=document.getElementById('rebind-submit');
+    transfer.onclick=async()=>{
+      if(btn.disabled||transfer.disabled)return;
+      const code=input.value.trim(),old=document.getElementById('old-device-id').value.trim(),status=document.getElementById('rebind-status');
+      if(!code||!old){status.textContent='Введите код лицензии и идентификатор прежнего устройства';return;}
+      if(!confirm('Перенести лицензию? Прежнее устройство потеряет полный доступ после проверки. Записи не переносятся автоматически.'))return;
+      transfer.disabled=btn.disabled=true;
+      try{
+        const r=await LicenseSession.rebind(code,old);
+        if(r.ok&&Auth.currentToken()){input.value='';document.getElementById('old-device-id').value='';status.textContent='';startApp(Auth.currentToken());}
+        else status.textContent=r.kind==='conflict'?'Перенос пока недоступен. Повторная перепривязка возможна через 14 дней.':r.kind==='network'?'Нет связи с сервером.':r.kind==='rate_limit'?'Слишком много запросов. Попробуйте позже.':'Не удалось перенести лицензию. Проверьте данные или обратитесь в поддержку.';
+      }catch{status.textContent='Не удалось выполнить перенос.';}finally{transfer.disabled=btn.disabled=false;}
+    };
+    btn.onclick=tryLogin;
+    input.onkeydown=e=>{if(e.key==='Enter')tryLogin();};
+    input.oninput=()=>{errEl.textContent='';};
   }
 
   function bindNavEvents() {
     document.querySelectorAll('#bottom-nav .nav-item').forEach(btn => {
-      btn.addEventListener('click', () => navigateTo(btn.dataset.screen));
+      btn.onclick=()=>navigateTo(btn.dataset.screen);
     });
   }
 
   function refreshNav(){const s=DB.settings();document.querySelectorAll('#bottom-nav .nav-item').forEach(b=>{b.hidden=(b.dataset.screen==='day'&&!s.tasks)||(b.dataset.screen==='habits'&&!s.habits);});document.getElementById('app').dataset.energy=s.energy?'on':'off';document.getElementById('app').dataset.spheres=s.spheres?'on':'off';}
   function navigateTo(screen) {
-    refreshNav();const s=DB.settings();if(screen==='day'&&!s.tasks||screen==='habits'&&!s.habits)screen=s.tasks?'day':s.habits?'habits':'profile';
+    updateAccess();refreshNav();const s=DB.settings();if(screen==='day'&&!s.tasks||screen==='habits'&&!s.habits)screen=s.tasks?'day':s.habits?'habits':'profile';
     if (!SCREENS.includes(screen)) return;
     currentScreen = screen;
 
@@ -131,6 +197,7 @@ const App = (() => {
       case 'profile': ProfileScreen.render(); break;
     }
 
+    syncEditControls();
     // Скролл наверх
     document.getElementById(`screen-${screen}`).scrollTop = 0;
   }
@@ -175,7 +242,7 @@ const App = (() => {
     setTimeout(() => { if (banner.parentNode) banner.remove(); }, 15000);
   }
 
-  return { init, showAuth, navigateTo, refreshNav };
+  return { init, showAuth, navigateTo, refreshNav, updateAccess };
 
 })();
 

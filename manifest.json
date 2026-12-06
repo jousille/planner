@@ -1,7 +1,7 @@
 {
-  "name": "Дневник энергии и привычек − TEST",
-  "short_name": "Дневник TEST",
-  "description": "Изолированная тестовая версия Планера",
+  "name": "Дневник энергии и привычек",
+  "short_name": "Дневник",
+  "description": "Дневник энергии и привычек INAMORA",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

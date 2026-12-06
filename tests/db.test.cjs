@@ -8,6 +8,7 @@ function setup(){
  const localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k),key:i=>[...store.keys()][i],get length(){return store.size}};
  const ctx=vm.createContext({localStorage});
  const db=vm.runInContext(source+'\nDB',ctx);
+ db.setWritePolicy(()=>true);
  db.init('TEST');
  db.setMeta({startDate:'2020-11-23'});
  db.saveHabits([{id:1,name:'Walk',sphereId:'energy',energy:3,createdOn:'2020-11-23'}]);
@@ -136,3 +137,17 @@ test('sphere presence counts unique days, neutral tasks, archived habits and uni
 });
 
 test('scheduled habits respect weekdays and weekly caps',()=>{const {db}=setup();const dates=['2020-11-23','2020-11-24','2020-11-25','2020-11-26'];const h={id:1,createdOn:dates[0],schedule:'days',weekdays:[0,2]};db.saveHabits([h]);assert.equal(db.isHabitEligible(h,dates[1]),false);db.toggleCompletionByDate(1,dates[0]);assert.equal(db.habitProgress(h,dates).total,2);assert.equal(db.habitProgress(h,dates).done,1);const w={...h,schedule:'weekly',weeklyTarget:2};db.saveHabits([w]);db.toggleCompletionByDate(1,dates[1]);db.toggleCompletionByDate(1,dates[2]);assert.equal(db.habitProgress(w,dates).pct,100);assert.equal(db.habitProgress(w,dates).done,2);});
+
+test('read-only blocks mutations and preserves export',()=>{
+ const {db,store}=setup();
+ const backup=db.exportAllData();
+ const before=JSON.stringify([...store]);
+ db.setWritePolicy(()=>false);
+ for(const mutate of [()=>db.saveTasks(1,1,[]),()=>db.saveReflection('week',1,{}),()=>db.setMeta({startDate:'2025-01-01'}),()=>db.startNewMonth('2025-01-01'),()=>db.deleteArchivedMonth(0),()=>db.saveHabits([]),()=>db.toggleCompletionByDate(1,'2020-11-23'),()=>db.importAllData(backup)]) assert.throws(mutate,/read_only/);
+ db.markExported();
+ assert.equal(JSON.stringify([...store]),before);
+ assert.equal(db.exportAllData()!==null,true);
+ db.setWritePolicy(()=>true);
+ db.saveTasks(1,1,[{name:'Restored',score:3}]);
+ assert.equal(db.getTasks(1,1)[0].name,'Restored');
+});
