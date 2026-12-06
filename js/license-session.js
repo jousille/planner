@@ -80,24 +80,25 @@ const LicenseSession = (() => {
       return accept(await LicenseAPI.rebind(code,deviceId(),oldId),code);
     });
   }
-  function restore({force=false}={}) {
+  function restore({force=false,report=false}={}) {
     return serial(async()=>{
       const s=load();
-      if(s?.loggedOut) return publish('locked',null,'logout');
+      if(s?.loggedOut) { publish('locked',null,'logout'); return report?{state,kind:'no_session'}:state; }
       await inspect(s);
-      if (!s?.code || !state.licenseId) return state;
+      if (!s?.code || !state.licenseId) return report?{state,kind:'no_session'}:state;
       const clock=now();
-      if (!force && !clock.rollback && !s.denied && state.mode==='full' && clock.effective-Number(s.lastCheck||0)<86400) return state;
-      if(!force && Date.now()-lastAttempt<300000) return state;
+      if (!force && !report && !clock.rollback && !s.denied && state.mode==='full' && clock.effective-Number(s.lastCheck||0)<86400) return state;
+      if(!force && !report && Date.now()-lastAttempt<300000) return state;
       lastAttempt=Date.now();
       const result=await LicenseAPI.refresh(s.code,deviceId());
+      let kind=result.ok?'confirmed':result.kind;
       if (result.ok) {
         const accepted=await accept(result,s.code,state.licenseId);
-        if (!accepted.ok) { s.denied='verification';save(s);await inspect(s); }
+        if (!accepted.ok) { kind='verification'; s.denied='verification';save(s);await inspect(s); }
       } else if (['denied','verification','protocol','conflict'].includes(result.kind)) {
         s.denied=result.reason||result.kind;save(s);await inspect(s);
       }
-      return state;
+      return report?{state,kind}:state;
     });
   }
   function logout() { return serial(async()=>{const s=load();if(s?.receipt){s.loggedOut=true;save(s);}return publish('locked',null,'logout');}); }
