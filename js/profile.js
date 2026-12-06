@@ -111,16 +111,16 @@ const ProfileScreen = (() => {
         <div id="import-status" style="font-size:12px;color:var(--mid-dk);text-align:center;min-height:16px;margin-top:4px;"></div>
 
         <div class="section-label" style="margin-top:20px">Лицензия</div>
-        <div class="profile-row"><span class="pr-label">Статус</span><span class="pr-value">${LicenseSession.canWrite()?'Активна':'Режим чтения'}</span></div>
-        <div class="profile-row"><span class="pr-label">Доступ до</span><span class="pr-value">${licenseDate(LicenseSession.current().expiresAt,true)}</span></div>
-        <div class="profile-row"><span class="pr-label">Офлайн-доступ до</span><span class="pr-value">${licenseDate(LicenseSession.current().offlineUntil)}</span></div>
+        <div class="profile-row"><span class="pr-label">Статус</span><span class="pr-value ${LicenseSession.canWrite()?'license-active':'license-limited'}">${LicenseSession.canWrite()?'Активна':'Режим чтения'}</span></div>
+        <div class="profile-row"><span class="pr-label">Срок действия</span><span class="pr-value">${licenseDate(LicenseSession.current().expiresAt,true)}</span></div>
+        <div class="profile-row"><span class="pr-label">Доступ без интернета до</span><span class="pr-value">${licenseDate(LicenseSession.current().offlineUntil)}</span></div>
         <button class="data-btn export" id="license-refresh-btn">Проверить лицензию</button>
         <details class="review-card"><summary>Перенос на другое устройство</summary><p>Сначала экспортируйте резервную копию. На новом устройстве введите код лицензии и идентификатор этого устройства. Повторный перенос возможен через 14 дней.</p><input id="transfer-device-id" type="text" readonly value="${LicenseSession.deviceId()}" aria-label="Идентификатор устройства"><button class="data-btn export" id="copy-device-id">Копировать идентификатор</button><p id="transfer-status" role="status"></p></details>
-        <p id="license-refresh-status" role="status" class="unlink-hint"></p>
+        <p id="license-refresh-status" role="status" class="license-hint"></p>
         <p class="unlink-hint">Ваши записи сохраняются после окончания срока действия лицензии.</p>
         <a href="https://inamora.ru" style="display:block; text-align:center; margin-top:16px; font-size:12px; color:var(--accent); text-decoration:none; opacity:.7;">© Юля Инамора | inamora.ru</a>
 
-        <button class="logout-btn" id="logout-btn">Выйти из планера</button>
+        <button class="logout-btn" id="logout-btn">Выйти из приложения</button>
 
       </div>
     `;
@@ -179,10 +179,12 @@ const ProfileScreen = (() => {
       try {
         await LicenseSession.restore({force:true});
         App.updateAccess();
+        if (!btn.isConnected || _tab !== 'profile') return;
         renderProfile();
-        document.getElementById('license-refresh-status').textContent=LicenseSession.canWrite()?'Доступ разрешён по сохранённой лицензии.':'Полный доступ пока недоступен.';
+        document.getElementById('license-refresh-status').textContent=LicenseSession.canWrite()?'Лицензия активна.':'Полный доступ пока недоступен.';
       } catch {
-        document.getElementById('license-refresh-status').textContent='Не удалось проверить лицензию.';
+        const status=document.getElementById('license-refresh-status');
+        if(status) status.textContent='Не удалось проверить лицензию.';
       } finally {btn.disabled=false;}
     };
 
