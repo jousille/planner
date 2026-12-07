@@ -820,12 +820,13 @@ details.sphere-energy-card[open] summary::after { content:'⌃'; }
 
 /* Desktop workspace: keep mobile layout unchanged. */
 @media (min-width: 768px) {
-  #app { max-width: 1120px; margin-inline: auto; }
+  #app { max-width: 880px; margin-inline: auto; }
   .app-screen { min-width: 0; width: 100%; }
   .app-screen > .page-content { width: 100%; min-width: 0; padding: 0 32px 24px; }
+  .app-screen > .page-content.hab-content { padding-top: 20px; }
   .page-header { padding: 28px 32px 20px; }
   .hab-header, .strip, .energy-strip { padding-inline: 32px; }
-  .bottom-nav { width: min(100%, 1120px); left: 50%; right: auto; transform: translateX(-50%); }
+  .bottom-nav { width: min(100%, 880px); left: 50%; right: auto; transform: translateX(-50%); }
   .nav-item span { font-size: 11px; }
   .profile-section { padding: 24px 32px; }
   .stat-grid { gap: 12px; }
@@ -835,7 +836,7 @@ details.sphere-energy-card[open] summary::after { content:'⌃'; }
   }
   .sphere-energy-head > .sphere-energy-value { margin-left: auto; }
   #license-status-banner { flex-shrink: 0; }
-  #export-banner { width: min(460px, calc(100% - 48px)); left: auto !important; right: max(24px, calc((100vw - 1120px) / 2 + 24px)) !important; margin: 0 !important; }
+  #export-banner { width: min(460px, calc(100% - 48px)); left: auto !important; right: max(24px, calc((100vw - 880px) / 2 + 24px)) !important; margin: 0 !important; }
   .modal-bg { align-items: center; }
   .modal { border-radius: var(--radius-lg); }
 }
